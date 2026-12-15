@@ -27,7 +27,10 @@ const SWITCH_OFF := Color(0.4, 0.75, 0.45)
 const ROOFS := [Color(0.75, 0.3, 0.25), Color(0.3, 0.45, 0.65), Color(0.35, 0.55, 0.4), Color(0.85, 0.6, 0.3)]
 const WALLS := [Color(0.95, 0.9, 0.8), Color(0.92, 0.82, 0.7), Color(0.85, 0.88, 0.9)]
 
+const BALLAST := Color(0.56, 0.52, 0.47)
+
 var grid: TrackGrid
+var terrain: TerrainMesh
 var _cells: Dictionary = {}  # Vector2i -> Node3D
 var _vertex_mat: StandardMaterial3D
 var _mats := {}
@@ -39,11 +42,16 @@ func setup(g: TrackGrid) -> void:
 	_vertex_mat.vertex_color_use_as_albedo = true
 	_vertex_mat.roughness = 0.85
 	_vertex_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	terrain = TerrainMesh.new()
+	add_child(terrain)
+	terrain.setup(grid)
 	grid.cells_changed.connect(_on_cells_changed)
 	rebuild_all()
 
 
 func rebuild_all() -> void:
+	if terrain:
+		terrain.rebuild()
 	for n in _cells.values():
 		n.queue_free()
 	_cells.clear()
@@ -53,6 +61,7 @@ func rebuild_all() -> void:
 
 
 func _on_cells_changed(cells: Array) -> void:
+	terrain.refresh()
 	var todo := {}
 	for c in cells:
 		todo[c] = true
@@ -70,7 +79,6 @@ func _rebuild(c: Vector2i) -> void:
 	var node := Node3D.new()
 	add_child(node)
 	_cells[c] = node
-	_build_ground(node, c)
 	if grid.mask(c) != 0:
 		_build_track(node, c)
 	match grid.build(c):
@@ -82,27 +90,6 @@ func _rebuild(c: Vector2i) -> void:
 			_build_station(node, c)
 		TrackGrid.Build.DEPOT:
 			_build_depot(node, c)
-
-
-# ---------- terrain ----------
-
-func _build_ground(node: Node3D, c: Vector2i) -> void:
-	var h := grid.ground(c)
-	if h == TrackGrid.WATER:
-		return
-	var top := h * TrackGrid.LEVEL_H
-	var centre := Vector3(c.x + 0.5, 0, c.y + 0.5)
-	var colour: Color = GRASS[absi(hash(c)) % GRASS.size()]
-	if h == 2:
-		colour = HIGH_GRASS
-	elif h == 3:
-		colour = ROCK
-	elif h >= 4:
-		colour = SNOW
-	_box(node, Vector3(1.0, 0.06, 1.0), centre + Vector3(0, top - 0.03, 0), colour)
-	var soil_h := top - 0.06 - BASE_Y
-	_box(node, Vector3(0.995, soil_h, 0.995), centre + Vector3(0, BASE_Y + soil_h * 0.5, 0),
-			ROCK if h >= 3 else SOIL)
 
 
 # ---------- track ----------
@@ -143,6 +130,10 @@ func _route_points(c: Vector2i, a: int, b: int) -> Array[Vector3]:
 
 func _route_mesh(st: SurfaceTool, c: Vector2i, a: int, b: int) -> void:
 	var pts := _route_points(c, a, b)
+	if not grid.is_raised(c):
+		for i in pts.size() - 1:
+			_beam(st, pts[i], pts[i + 1], 0.36, 0.035, BALLAST, -0.03)
+			_beam(st, pts[i], pts[i + 1], 0.44, 0.02, BALLAST.darkened(0.12), -0.035)
 	var walked := 0.0
 	var next_sleeper := SLEEPER_STEP * 0.5
 	for i in pts.size() - 1:

@@ -74,41 +74,50 @@ func new_world() -> void:
 func _setup_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.82, 0.72, 0.58)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.95, 0.88, 0.78)
-	env.ambient_light_energy = 0.4
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.background_color = Color(0.93, 0.85, 0.72)
+	# Sky only lights the scene: blue from above, warm bounce from below.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.55, 0.7, 0.9)
+	sky_mat.sky_horizon_color = Color(0.95, 0.86, 0.74)
+	sky_mat.ground_horizon_color = Color(0.85, 0.75, 0.6)
+	sky_mat.ground_bottom_color = Color(0.55, 0.45, 0.35)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.42
+	env.ambient_light_sky_contribution = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.glow_enabled = false
+	env.glow_intensity = 0.2
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.4
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.2
+	env.adjustment_contrast = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.92, 0.8)
-	sun.light_energy = 0.9
+	sun.light_color = Color(1.0, 0.88, 0.72)
+	sun.light_energy = 1.7
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 40.0
-	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.shadow_blur = 1.6
+	sun.shadow_opacity = 0.9
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 45.0
+	sun.rotation_degrees = Vector3(-42, -40, 0)
 	add_child(sun)
 
 
 func _build_table() -> void:
 	var w := float(grid.width)
 	var h := float(grid.height)
-	_plane_box(Vector3(w + 10, 0.2, h + 10), Vector3(w / 2, WorldRenderer.BASE_Y - 0.12, h / 2), Color(0.36, 0.24, 0.16))
-	_plane_box(Vector3(w, 0.04, h), Vector3(w / 2, WorldRenderer.BASE_Y, h / 2), Color(0.55, 0.5, 0.38))
-	var water := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(w, h)
-	water.mesh = pm
-	water.position = Vector3(w / 2, -0.12, h / 2)
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color(0.16, 0.4, 0.6, 0.86)
-	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wm.roughness = 0.2
-	wm.metallic_specular = 0.6
-	water.material_override = wm
-	add_child(water)
+	var top := TerrainMesh.SKIRT_Y
+	_plane_box(Vector3(w + 3, 0.16, h + 3), Vector3(w / 2, top - 0.08, h / 2), Color(0.55, 0.37, 0.24))
+	_plane_box(Vector3(w + 3.3, 0.05, h + 3.3), Vector3(w / 2, top - 0.19, h / 2), Color(0.42, 0.28, 0.18))
 
 
 func _plane_box(size: Vector3, pos: Vector3, colour: Color) -> void:
@@ -170,7 +179,7 @@ func cell_at(screen: Vector2) -> Vector2i:
 				top = maxf(top, grid.level(c) * TrackGrid.LEVEL_H)
 			if p.y <= top:
 				return c
-		if p.y < WorldRenderer.BASE_Y:
+		if p.y < TerrainMesh.SKIRT_Y:
 			break
 		k += 0.04
 	return last
